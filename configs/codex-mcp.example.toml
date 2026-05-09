@@ -1,0 +1,9 @@
+# Add this block to C:\Users\lfpaz\.codex\config.toml after installing the project.
+# Keep real credentials out of git. Prefer using environment variables already set
+# in your Windows user session, or paste them here only in your private Codex config.
+# If you create .venv as shown in README.md, use the absolute venv Python path below.
+
+[mcp_servers.jira]
+command = "C:\\Users\\lfpaz\\OneDrive\\Documentos\\New project\\.venv\\Scripts\\python.exe"
+args = ["-m", "jira_mcp_server.server"]
+env = { JIRA_BASE_URL = "https://lfcosta.atlassian.net", JIRA_EMAIL = "your-email@example.com", JIRA_API_TOKEN = "replace-with-your-token", JIRA_PROJECT_KEY = "MCP", JIRA_BOARD_ID = "2" }
