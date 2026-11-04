@@ -42,7 +42,7 @@ def _required_env(name: str) -> str:
 def _base_url() -> str:
     raw = os.getenv("JIRA_BASE_URL") or os.getenv("JIRA_SITE_URL")
     if not raw:
-        raise JiraConfigError("Set JIRA_BASE_URL, for example https://lfcosta.atlassian.net")
+        raise JiraConfigError("Set JIRA_BASE_URL, for example https://your-company.atlassian.net")
     return raw.rstrip("/") + "/"
 
 

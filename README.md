@@ -1,153 +1,109 @@
-# Jira MCP para Codex
+# Jira MCP Server — integração de agentes de IA com o Jira Cloud
 
-Servidor MCP em Python para conectar o Codex ao Jira Cloud:
+[![ci](https://github.com/LuizPazdziora/MCP-Jira-teste-Codex/actions/workflows/ci.yml/badge.svg)](https://github.com/LuizPazdziora/MCP-Jira-teste-Codex/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![MCP](https://img.shields.io/badge/Model_Context_Protocol-server-000000)
+![Jira](https://img.shields.io/badge/Jira_Cloud-REST_API-0052CC?logo=jira&logoColor=white)
 
-- Site: `https://lfcosta.atlassian.net`
-- Projeto: `MCP`
-- Board: `2`
+Servidor **MCP (Model Context Protocol)** em Python que permite a um agente de IA — como o **Codex** — consultar e operar o **Jira Cloud**: buscar issues por JQL, criar e atualizar tarefas, comentar, mover no fluxo e trocar anexos, com controles de segurança para uso local.
 
-Ele expoe tools especificas para tarefas comuns e uma tool generica `jira_request` para chamar qualquer endpoint REST do Jira Cloud sob `/rest/api/...` ou `/rest/agile/...`.
+## Como funciona
 
-## 1. Como pegar as credenciais
+```text
+Codex (cliente MCP) ──stdio──► jira_mcp_server ──HTTPS + Basic Auth (API token)──► Jira Cloud REST API
+                                   │
+                                   ├─ tools específicas (issues, board, transições, anexos)
+                                   └─ jira_request: qualquer endpoint /rest/api/... ou /rest/agile/...
+```
 
-Para Jira Cloud, o caminho mais simples para workshop/local dev e Basic Auth com e-mail Atlassian + API token.
+## Tools disponíveis
 
-1. Acesse `https://id.atlassian.com/manage-profile/security/api-tokens`.
-2. Clique em criar API token.
-3. De um nome, por exemplo `codex-jira-mcp`.
-4. Defina uma expiracao curta ou adequada ao workshop.
-5. Copie o token na hora. Ele nao aparece de novo depois.
-6. Use o e-mail da sua conta Atlassian em `JIRA_EMAIL`.
-7. Use o token em `JIRA_API_TOKEN`.
+| Tool | O que faz |
+| --- | --- |
+| `jira_whoami` | Valida as credenciais (`/rest/api/3/myself`) |
+| `jira_search_issues` | Busca issues via JQL (`/rest/api/3/search/jql`) |
+| `jira_get_issue` / `jira_create_issue` / `jira_update_issue` | Consulta, cria e atualiza issues |
+| `jira_add_comment` | Adiciona comentário (formato ADF) |
+| `jira_get_transitions` / `jira_transition_issue` | Lista e executa transições do workflow |
+| `jira_get_board` / `jira_get_board_configuration` / `jira_get_board_issues` | Dados do board (Jira Software) |
+| `jira_upload_attachment` / `jira_download_attachment` | Envia e baixa anexos dentro de `JIRA_ATTACHMENT_ROOT` |
+| `jira_request` | Chamada genérica a qualquer endpoint REST do Jira |
 
-Nunca commite `.env` nem cole o token em chat publico.
+Também expõe os *resources* `jira://site` (configuração sanitizada) e `jira://examples`, e o *prompt* `jira_api_helper`.
 
-## 2. Instalacao local
+## Segurança
 
-Com Python 3.10+:
+- **Modo somente leitura:** `JIRA_READ_ONLY=true` bloqueia qualquer método diferente de `GET`.
+- **Rotas restritas:** apenas caminhos relativos sob `/rest/api/` e `/rest/agile/`; URLs completas e `..` são rejeitados.
+- **Cabeçalhos protegidos:** `Authorization` e `Host` não podem ser sobrescritos pelo agente.
+- **Anexos confinados:** upload e download só dentro da pasta `JIRA_ATTACHMENT_ROOT`.
+- Credenciais apenas por variáveis de ambiente ou `.env` (ignorado pelo Git).
 
-```powershell
+## Instalação
+
+Requer Python 3.10+.
+
+```bash
+git clone https://github.com/LuizPazdziora/MCP-Jira-teste-Codex.git
+cd MCP-Jira-teste-Codex
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e .
+source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
+pip install -e .
+cp .env.example .env               # Windows: Copy-Item .env.example .env
 ```
 
-Crie seu `.env` a partir do exemplo:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Edite:
+Preencha o `.env`:
 
 ```env
-JIRA_BASE_URL=https://lfcosta.atlassian.net
+JIRA_BASE_URL=https://sua-empresa.atlassian.net
 JIRA_EMAIL=seu-email@exemplo.com
 JIRA_API_TOKEN=seu-token
 JIRA_PROJECT_KEY=MCP
 JIRA_BOARD_ID=2
 ```
 
+**Como gerar o token:** acesse <https://id.atlassian.com/manage-profile/security/api-tokens>, crie um token com expiração curta e copie-o na hora (ele não aparece de novo). Nunca versione o `.env`.
+
 Teste o servidor:
 
-```powershell
+```bash
 python -m jira_mcp_server.server
 ```
 
-Se ficar aguardando entrada, esta normal: MCP via `stdio` espera um cliente, como o Codex, conversar com ele.
+Se ele ficar aguardando entrada, está correto: o transporte `stdio` espera um cliente MCP.
 
-## 3. Configurar no Codex
+## Configuração no Codex
 
-Opcao via CLI, depois de instalar o projeto na `.venv`:
+Pela CLI, apontando para o Python da `.venv`:
 
-```powershell
-codex mcp add jira -- "C:\Users\lfpaz\OneDrive\Documentos\New project\.venv\Scripts\python.exe" -m jira_mcp_server.server
+```bash
+codex mcp add jira -- <caminho-do-projeto>/.venv/bin/python -m jira_mcp_server.server
 codex mcp list
 ```
 
-Se voce criou `.venv`, o mais previsivel e apontar para o Python da propria venv. Adicione manualmente em `C:\Users\lfpaz\.codex\config.toml`:
+Ou manualmente no `config.toml` do Codex — veja o modelo em [`configs/codex-mcp.example.toml`](configs/codex-mcp.example.toml).
 
-```toml
-[mcp_servers.jira]
-command = "C:\\Users\\lfpaz\\OneDrive\\Documentos\\New project\\.venv\\Scripts\\python.exe"
-args = ["-m", "jira_mcp_server.server"]
-env = { JIRA_BASE_URL = "https://lfcosta.atlassian.net", JIRA_EMAIL = "seu-email@exemplo.com", JIRA_API_TOKEN = "seu-token", JIRA_PROJECT_KEY = "MCP", JIRA_BOARD_ID = "2" }
-```
-
-Se preferir nao colocar segredo no `config.toml`, defina as variaveis de ambiente no Windows e remova `JIRA_EMAIL`/`JIRA_API_TOKEN` do bloco `env`.
-
-## 4. Tools disponiveis
-
-- `jira_request`: chama qualquer endpoint Jira REST relativo a `JIRA_BASE_URL`.
-- `jira_whoami`: valida credenciais com `/rest/api/3/myself`.
-- `jira_get_board`: busca o board configurado ou informado.
-- `jira_get_board_configuration`: busca colunas/configuracao do board.
-- `jira_get_board_issues`: lista issues do board.
-- `jira_search_issues`: busca issues via JQL usando `/rest/api/3/search/jql`.
-- `jira_get_issue`: busca uma issue.
-- `jira_create_issue`: cria uma issue.
-- `jira_update_issue`: atualiza campos de uma issue.
-- `jira_add_comment`: adiciona comentario.
-- `jira_get_transitions`: lista transicoes possiveis.
-- `jira_transition_issue`: move issue no workflow.
-- `jira_upload_attachment`: envia arquivo permitido por `JIRA_ATTACHMENT_ROOT`.
-- `jira_download_attachment`: baixa anexo para `JIRA_ATTACHMENT_ROOT`.
-
-## 5. Exemplos de uso da tool generica
-
-Buscar usuario autenticado:
+## Exemplos com `jira_request`
 
 ```json
-{
-  "method": "GET",
-  "path": "/rest/api/3/myself"
-}
+{ "method": "GET", "path": "/rest/api/3/search/jql",
+  "query": { "jql": "project=MCP ORDER BY updated DESC", "maxResults": 25 } }
 ```
-
-Buscar configuracao do board:
 
 ```json
-{
-  "method": "GET",
-  "path": "/rest/agile/1.0/board/2/configuration"
-}
+{ "method": "POST", "path": "/rest/api/3/issue",
+  "body": { "fields": { "project": { "key": "MCP" }, "summary": "Criada pelo MCP", "issuetype": { "name": "Task" } } } }
 ```
 
-Buscar issues por JQL:
+## Testes
 
-```json
-{
-  "method": "GET",
-  "path": "/rest/api/3/search/jql",
-  "query": {
-    "jql": "project=MCP ORDER BY updated DESC",
-    "maxResults": 25
-  }
-}
+```bash
+pip install -e ".[dev]"
+python -m pytest -q
 ```
 
-Criar issue:
+Os testes usam um transporte HTTP simulado (sem acessar o Jira) e cobrem as regras de segurança, a montagem das requisições e a validação de configuração.
 
-```json
-{
-  "method": "POST",
-  "path": "/rest/api/3/issue",
-  "body": {
-    "fields": {
-      "project": { "key": "MCP" },
-      "summary": "Criada pelo MCP",
-      "issuetype": { "name": "Task" }
-    }
-  }
-}
-```
+## Autor
 
-## 6. Seguranca
-
-Este MCP pode executar acoes de escrita no Jira. Para testar apenas leitura:
-
-```env
-JIRA_READ_ONLY=true
-```
-
-Com `JIRA_READ_ONLY=true`, metodos diferentes de `GET` sao bloqueados.
+**Luiz Fernando Pazdziora Costa** — Sistemas de Informação e Negócios (ESPM) · [GitHub](https://github.com/LuizPazdziora)
